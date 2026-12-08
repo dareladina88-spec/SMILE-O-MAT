@@ -1,59 +1,48 @@
 import java.net.*;
 import java.io.*;
-import java.util.Base64;
+import java.nio.file.Files;
 
-// ================= KONFIGURASI API =================
-String THREADS_USER_ID = "ID_USER";
-String THREADS_ACCESS_TOKEN = "TOKEN_API";
-String IMGBB_API_KEY = "IMGB_API";
-// ===================================================
-
+String MASTODON_INSTANCE = "https://mastodon.social"; 
+String MASTODON_ACCESS_TOKEN = "Token Mastodon";
 String statusUpload = "";
 boolean sedangMengirim = false;
 
-// Panggil fungsi ini saat tombol SHARE diklik
+// Dipanggil saat tombol SHARE diklik
 void bagikanKeThreads(String ekspresiSaatIni) {
-  if (sedangMengirim) return;
+  if (sedangMengirim || sedangCapture) return;
   
+  ekspresiUntukUpload = ekspresiSaatIni;
+  sedangCapture = true;
+}
+
+// Dipanggil otomatis di akhir draw() setelah avatar digambar bersih di tengah layar
+void mulaiUploadKeMastodon(String ekspresiSaatIni) {
   String namaFile = "smilie_capture.png";
-  saveFrame(namaFile); // Simpan tampilan layar saat ini
   
   sedangMengirim = true;
-  statusUpload = "Mengunggah gambar & memposting ke Threads...";
+  statusUpload = "Mengunggah gambar & memposting ke Mastodon...";
   
-  // Jalankan di thread terpisah agar kamera tidak macet saat upload
   final String eks = ekspresiSaatIni;
   new Thread(new Runnable() {
     public void run() {
       try {
         File fileGambar = new File(sketchPath(namaFile));
         
-        // 1. Upload ke ImgBB untuk dapat URL gambar publik
-        String imageUrl = uploadKeImgBB(fileGambar, IMGBB_API_KEY);
-        if (imageUrl == null) {
-          statusUpload = "Gagal upload gambar ke hosting!";
+        //Upload gambar langsung ke server Mastodon
+        String mediaId = uploadKeMastodon(fileGambar);
+        if (mediaId == null) {
+          statusUpload = "Gagal upload gambar ke Mastodon (cek Token)!";
           sedangMengirim = false;
           return;
         }
         
-        // 2. Buat Media Container di Threads
+        //Posting status beserta media_id ke Mastodon
         String caption = "My current mood detected by Smile-O-Mat: " + eks + " #SmileOMat #Processing";
-        String creationId = buatContainerThreads(imageUrl, caption);
-        if (creationId == null) {
-          statusUpload = "Gagal membuat container Threads (cek Token/ID)!";
-          sedangMengirim = false;
-          return;
-        }
-        
-        // Jeda 3 detik agar server Meta selesai memproses gambar
-        Thread.sleep(3000);
-        
-        // 3. Publish ke Feed Threads
-        boolean sukses = publishThreads(creationId);
+        boolean sukses = postingKeMastodon(caption, mediaId);
         if (sukses) {
-          statusUpload = "BERHASIL! Terposting ke Threads!";
+          statusUpload = "BERHASIL! Terposting ke Mastodon!";
         } else {
-          statusUpload = "Gagal mempublikasikan postingan.";
+          statusUpload = "Gagal mempublikasikan status.";
         }
       } catch (Exception e) {
         e.printStackTrace();
@@ -64,70 +53,78 @@ void bagikanKeThreads(String ekspresiSaatIni) {
   }).start();
 }
 
-String uploadKeImgBB(File file, String apiKey) throws Exception {
-  byte[] bytes = java.nio.file.Files.readAllBytes(file.toPath());
-  String base64Image = Base64.getEncoder().encodeToString(bytes);
+String uploadKeMastodon(File file) throws Exception {
+  String boundary = "----SmileOMatBoundary" + System.currentTimeMillis();
+  URL url = new URL(MASTODON_INSTANCE + "/api/v2/media");
+  HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+  conn.setRequestMethod("POST");
+  conn.setDoOutput(true);
+  conn.setRequestProperty("Authorization", "Bearer " + MASTODON_ACCESS_TOKEN);
+  conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
   
-  String data = "key=" + URLEncoder.encode(apiKey, "UTF-8") + 
-                "&image=" + URLEncoder.encode(base64Image, "UTF-8");
-                
-  String respon = kirimPostRequest("https://api.imgbb.com/1/upload", data);
-  JSONObject json = parseJSONObject(respon);
-  if (json != null && json.getBoolean("success")) {
-    return json.getJSONObject("data").getString("url");
-  }
-  return null;
-}
-
-String buatContainerThreads(String imageUrl, String caption) throws Exception {
-  String endpoint = "https://graph.threads.net/v1.0/" + THREADS_USER_ID + "/threads";
-  String data = "media_type=IMAGE" +
-                "&image_url=" + URLEncoder.encode(imageUrl, "UTF-8") +
-                "&text=" + URLEncoder.encode(caption, "UTF-8") +
-                "&access_token=" + URLEncoder.encode(THREADS_ACCESS_TOKEN, "UTF-8");
-                
-  String respon = kirimPostRequest(endpoint, data);
+  OutputStream os = conn.getOutputStream();
+  PrintWriter writer = new PrintWriter(new OutputStreamWriter(os, "UTF-8"), true);
+  
+  // Kirim file gambar
+  writer.append("--" + boundary).append("\r\n");
+  writer.append("Content-Disposition: form-data; name=\"file\"; filename=\"" + file.getName() + "\"").append("\r\n");
+  writer.append("Content-Type: image/png").append("\r\n\r\n");
+  writer.flush();
+  
+  Files.copy(file.toPath(), os);
+  os.flush();
+  
+  writer.append("\r\n--" + boundary + "--").append("\r\n");
+  writer.close();
+  
+  int code = conn.getResponseCode();
+  InputStream is = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
+  String respon = bacaStream(is);
+  
   JSONObject json = parseJSONObject(respon);
   if (json != null && json.hasKey("id")) {
     return json.getString("id");
   }
-  println("Error Container: " + respon);
+  println("Error Media Mastodon: " + respon);
   return null;
 }
 
-boolean publishThreads(String creationId) throws Exception {
-  String endpoint = "https://graph.threads.net/v1.0/" + THREADS_USER_ID + "/threads_publish";
-  String data = "creation_id=" + URLEncoder.encode(creationId, "UTF-8") +
-                "&access_token=" + URLEncoder.encode(THREADS_ACCESS_TOKEN, "UTF-8");
+boolean postingKeMastodon(String statusText, String mediaId) throws Exception {
+  URL url = new URL(MASTODON_INSTANCE + "/api/v1/statuses");
+  HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+  conn.setRequestMethod("POST");
+  conn.setDoOutput(true);
+  conn.setRequestProperty("Authorization", "Bearer " + MASTODON_ACCESS_TOKEN);
+  conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+  
+  String data = "status=" + URLEncoder.encode(statusText, "UTF-8") +
+                "&media_ids[]=" + URLEncoder.encode(mediaId, "UTF-8");
                 
-  String respon = kirimPostRequest(endpoint, data);
+  OutputStream os = conn.getOutputStream();
+  os.write(data.getBytes("UTF-8"));
+  os.flush();
+  os.close();
+  
+  int code = conn.getResponseCode();
+  InputStream is = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
+  String respon = bacaStream(is);
+  
   JSONObject json = parseJSONObject(respon);
   if (json != null && json.hasKey("id")) {
     return true;
   }
-  println("Error Publish: " + respon);
+  println("Error Status Mastodon: " + respon);
   return false;
 }
 
-String kirimPostRequest(String targetUrl, String urlParameters) throws Exception {
-  URL url = new URL(targetUrl);
-  HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-  conn.setRequestMethod("POST");
-  conn.setDoOutput(true);
-  conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-  
-  OutputStream os = conn.getOutputStream();
-  os.write(urlParameters.getBytes("UTF-8"));
-  os.flush();
-  os.close();
-  
-  InputStream is = (conn.getResponseCode() >= 400) ? conn.getErrorStream() : conn.getInputStream();
+String bacaStream(InputStream is) throws Exception {
+  if (is == null) return "";
   BufferedReader br = new BufferedReader(new InputStreamReader(is, "UTF-8"));
-  StringBuilder response = new StringBuilder();
+  StringBuilder sb = new StringBuilder();
   String line;
   while ((line = br.readLine()) != null) {
-    response.append(line);
+    sb.append(line);
   }
   br.close();
-  return response.toString();
+  return sb.toString();
 }
