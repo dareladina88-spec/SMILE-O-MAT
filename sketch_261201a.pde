@@ -18,9 +18,11 @@ Rectangle[] faces = new Rectangle[0];
 boolean kameraSiap = false;
 volatile boolean adaFrameBaru = false;
 int skipDeteksi = 0;
+boolean sedangCapture = false;
+String ekspresiUntukUpload = "";
 
 void setup() {
-  size(800, 600, P3D);
+  size(1280, 800, P3D);
   pixelDensity(1);
   frameRate(60);
   surface.setTitle("Smile-O-Mat - Multi-Expression Detector");
@@ -73,6 +75,12 @@ void draw() {
     } else if (screenState == 3) {
       gambarMode3D();
     }
+    
+    if (sedangCapture) {
+      saveFrame("smilie_capture.png");
+      sedangCapture = false;
+      mulaiUploadKeMastodon(ekspresiUntukUpload);
+    }
   }
 }
 
@@ -82,39 +90,39 @@ void gambarLayarPembuka() {
   
   noStroke();
   fill(255, 215, 50, 18);
-  ellipse(width / 2, height / 2, 520, 520);
-  ellipse(width / 2, height / 2, 360, 360);
+  ellipse(width / 2, height / 2, 680, 680);
+  ellipse(width / 2, height / 2, 470, 470);
   
   fill(255, 215, 50);
-  ellipse(width / 2, height / 2 - 145, 76, 76);
+  ellipse(width / 2, height / 2 - 175, 92, 92);
   fill(35);
-  ellipse(width / 2 - 14, height / 2 - 153, 10, 12);
-  ellipse(width / 2 + 14, height / 2 - 153, 10, 12);
+  ellipse(width / 2 - 17, height / 2 - 185, 12, 15);
+  ellipse(width / 2 + 17, height / 2 - 185, 12, 15);
   noFill();
   stroke(35);
-  strokeWeight(4);
-  arc(width / 2, height / 2 - 140, 38, 28, 0.2, PI - 0.2);
+  strokeWeight(5);
+  arc(width / 2, height / 2 - 168, 46, 34, 0.2, PI - 0.2);
   noStroke();
   
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(52);
-  text("SMILE-O-MAT", width / 2, height / 2 - 55);
+  textSize(64);
+  text("SMILE-O-MAT", width / 2, height / 2 - 65);
   
   fill(175, 195, 220);
-  textSize(18);
-  text("Multi-Expression Face Detector)", width / 2, height / 2 - 5);
+  textSize(22);
+  text("Multi-Expression Face Detector", width / 2, height / 2 - 5);
   
   float btnX = width / 2;
-  float btnY = height / 2 + 85;
-  boolean hover = abs(mouseX - btnX) < 120 && abs(mouseY - btnY) < 34;
+  float btnY = height / 2 + 105;
+  boolean hover = abs(mouseX - btnX) < 140 && abs(mouseY - btnY) < 38;
   
   rectMode(CENTER);
   fill(hover ? color(0, 210, 145) : color(0, 175, 120));
-  rect(btnX, btnY, 240, 68, 16);
+  rect(btnX, btnY, 280, 76, 18);
   
   fill(255);
-  textSize(26);
+  textSize(30);
   text("OPEN", btnX, btnY - 2);
 }
 
@@ -124,69 +132,69 @@ void gambarLayarPilihMode() {
   
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(36);
-  text("PILIH MODE TAMPILAN", width / 2, 110);
+  textSize(44);
+  text("PILIH MODE TAMPILAN", width / 2, 145);
   
   fill(175, 195, 220);
-  textSize(17);
-  text("Pilih avatar yang ingin digunakan:", width / 2, 155);
+  textSize(20);
+  text("Pilih avatar yang ingin digunakan:", width / 2, 200);
   
   rectMode(CENTER);
   
   // Kartu Mode 2D
-  float card2DX = width / 2 - 175;
-  float cardY = height / 2 + 25;
-  boolean hover2D = abs(mouseX - card2DX) < 140 && abs(mouseY - cardY) < 125;
+  float card2DX = width / 2 - 220;
+  float cardY = height / 2 + 35;
+  boolean hover2D = abs(mouseX - card2DX) < 170 && abs(mouseY - cardY) < 155;
   
   stroke(hover2D ? color(0, 220, 155) : color(70, 85, 110));
   strokeWeight(hover2D ? 3 : 1.5);
   fill(hover2D ? color(42, 54, 74) : color(36, 44, 60));
-  rect(card2DX, cardY, 280, 250, 18);
+  rect(card2DX, cardY, 340, 310, 20);
   noStroke();
   
   fill(255, 235, 40);
-  ellipse(card2DX, cardY - 48, 60, 68);
+  ellipse(card2DX, cardY - 60, 76, 86);
   fill(20);
-  ellipse(card2DX - 11, cardY - 56, 8, 11);
-  ellipse(card2DX + 11, cardY - 56, 8, 11);
+  ellipse(card2DX - 14, cardY - 70, 10, 14);
+  ellipse(card2DX + 14, cardY - 70, 10, 14);
   fill(255, 165, 0);
-  ellipse(card2DX, cardY - 46, 7, 6);
+  ellipse(card2DX, cardY - 58, 9, 8);
   fill(235, 45, 45);
-  ellipse(card2DX, cardY - 33, 24, 9);
+  ellipse(card2DX, cardY - 40, 30, 12);
   
   fill(255);
-  textSize(24);
-  text("AVATAR 2D", card2DX, cardY + 22);
+  textSize(28);
+  text("AVATAR 2D", card2DX, cardY + 30);
   fill(170, 190, 215);
-  textSize(13);
-  text("Karakter Emoji Sesuai Expresi", card2DX, cardY + 68);
+  textSize(15);
+  text("Karakter Emoji Sesuai Ekspresi", card2DX, cardY + 82);
   
   // Kartu Mode 3D (Stickman 3D)
-  float card3DX = width / 2 + 175;
-  boolean hover3D = abs(mouseX - card3DX) < 140 && abs(mouseY - cardY) < 125;
+  float card3DX = width / 2 + 220;
+  boolean hover3D = abs(mouseX - card3DX) < 170 && abs(mouseY - cardY) < 155;
   
   stroke(hover3D ? color(80, 175, 255) : color(70, 85, 110));
   strokeWeight(hover3D ? 3 : 1.5);
   fill(hover3D ? color(42, 54, 74) : color(36, 44, 60));
-  rect(card3DX, cardY, 280, 250, 18);
+  rect(card3DX, cardY, 340, 310, 20);
   noStroke();
   
   fill(255, 220, 60);
-  ellipse(card3DX, cardY - 68, 34, 34);
+  ellipse(card3DX, cardY - 82, 42, 42);
   stroke(230, 240, 255);
-  strokeWeight(4);
-  line(card3DX, cardY - 51, card3DX, cardY - 22);
-  line(card3DX - 18, cardY - 42, card3DX + 18, cardY - 42);
-  line(card3DX, cardY - 22, card3DX - 12, cardY - 4);
-  line(card3DX, cardY - 22, card3DX + 12, cardY - 4);
+  strokeWeight(5);
+  line(card3DX, cardY - 61, card3DX, cardY - 24);
+  line(card3DX - 24, cardY - 48, card3DX + 24, cardY - 48);
+  line(card3DX, cardY - 24, card3DX - 16, cardY - 2);
+  line(card3DX, cardY - 24, card3DX + 16, cardY - 2);
   noStroke();
   
   fill(255);
-  textSize(24);
-  text("STICKMAN 3D", card3DX, cardY + 22);
+  textSize(28);
+  text("STICKMAN 3D", card3DX, cardY + 30);
   fill(170, 190, 215);
-  textSize(13);
-  text("Karakter 3D dengan ekspresi wajah real-time", card3DX, cardY + 68);
+  textSize(15);
+  text("Karakter 3D dengan ekspresi wajah real-time", card3DX, cardY + 82);
   
   gambarTombolKembali("< Awal");
 }
@@ -289,39 +297,41 @@ void gambarMode2D() {
   
   background(bgColor);
   
-  pushMatrix();
-  hint(DISABLE_DEPTH_TEST);
-  if (kameraSiap) {
-    image(video, 20, 70, 160, 120);
+  if (!sedangCapture) {
+    pushMatrix();
+    hint(DISABLE_DEPTH_TEST);
+    if (kameraSiap) {
+      image(video, 24, 78, 240, 180);
+    }
+    
+    noFill();
+    stroke(0, 255, 0);
+    strokeWeight(2);
+    for (int i = 0; i < faces.length; i++) {
+      rectMode(CORNER);
+      rect(24 + faces[i].x * 0.75, 78 + faces[i].y * 0.75, faces[i].width * 0.75, faces[i].height * 0.75);
+    }
+    
+    fill(0);
+    textAlign(CENTER, CENTER);
+    textSize(34);
+    text("SMILE-O-MAT 2D", width / 2, 55);
+    
+    textSize(26);
+    fill(statusColor);
+    text(statusText, width / 2, height - 60);
+    
+    gambarTombolKembali("< Pilih Mode");
+    gambarTombolShare();
+    gambarStatusUpload(color(30));
+    hint(ENABLE_DEPTH_TEST);
+    popMatrix();
   }
-  
-  noFill();
-  stroke(0, 255, 0);
-  strokeWeight(2);
-  for (int i = 0; i < faces.length; i++) {
-    rectMode(CORNER);
-    rect(20 + faces[i].x * 0.5, 70 + faces[i].y * 0.5, faces[i].width * 0.5, faces[i].height * 0.5);
-  }
-  
-  fill(0);
-  textAlign(CENTER, CENTER);
-  textSize(28);
-  text("SMILE-O-MAT 2D", width / 2, 50);
-  
-  textSize(22);
-  fill(statusColor);
-  text(statusText, width / 2, height - 50);
-  
-  gambarTombolKembali("< Pilih Mode");
-  gambarTombolShare();
-  gambarStatusUpload(color(30));
-  hint(ENABLE_DEPTH_TEST);
-  popMatrix();
   
   lights();
   translate(width / 2, height / 2, 0);
   noStroke();
-  float unit = 100;
+  float unit = 135;
   
   // Kepala
   pushMatrix();
@@ -416,7 +426,7 @@ void gambarMode2D() {
   noLights();
 }
 
-//  MODE 3D   
+// MODE 3D   
 void gambarMode3D() {
   color bgColor = color(28, 34, 48);
   color statusColor = color(200, 215, 240);
@@ -446,34 +456,37 @@ void gambarMode3D() {
   
   background(bgColor);
   
-  pushMatrix();
-  hint(DISABLE_DEPTH_TEST);
-  if (kameraSiap) {
-    image(video, 20, 70, 160, 120);
+  if (!sedangCapture) {
+    pushMatrix();
+    hint(DISABLE_DEPTH_TEST);
+    if (kameraSiap) {
+      image(video, 24, 78, 240, 180);
+    }
+    
+    noFill();
+    stroke(0, 255, 0);
+    strokeWeight(2);
+    rectMode(CORNER);
+    for (int i = 0; i < faces.length; i++) {
+      rect(24 + faces[i].x * 0.75, 78 + faces[i].y * 0.75, faces[i].width * 0.75, faces[i].height * 0.75);
+    }
+    
+    fill(255);
+    textAlign(CENTER, CENTER);
+    textSize(34);
+    text("SMILE-O-MAT 3D - STICKMAN", width / 2, 55);
+    
+    textSize(24);
+    fill(statusColor);
+    text(statusText, width / 2, height - 60);
+    
+    gambarTombolKembali("< Pilih Mode");
+    gambarTombolShare();
+    gambarStatusUpload(color(255, 230, 120));
+    hint(ENABLE_DEPTH_TEST);
+    popMatrix();
   }
   
-  noFill();
-  stroke(0, 255, 0);
-  strokeWeight(2);
-  rectMode(CORNER);
-  for (int i = 0; i < faces.length; i++) {
-    rect(20 + faces[i].x * 0.5, 70 + faces[i].y * 0.5, faces[i].width * 0.5, faces[i].height * 0.5);
-  }
-  
-  fill(255);
-  textAlign(CENTER, CENTER);
-  textSize(28);
-  text("SMILE-O-MAT 3D - STICKMAN", width / 2, 50);
-  
-  textSize(20);
-  fill(statusColor);
-  text(statusText, width / 2, height - 50);
-  
-  gambarTombolKembali("< Pilih Mode");
-  gambarTombolShare();
-  gambarStatusUpload(color(255, 230, 120));
-  hint(ENABLE_DEPTH_TEST);
-  popMatrix();
   ambientLight(115, 120, 135);
   directionalLight(255, 250, 240, -0.35, 0.65, -1);
   float leftArmAngle = 0.45;
@@ -482,7 +495,8 @@ void gambarMode3D() {
   float rightForearmAngle = -0.2;
   
   pushMatrix();
-  translate(width / 2, height / 2 + 15, 0);
+  translate(width / 2, height / 2 + 20, 0);
+  scale(1.3);
   noStroke();
   
   // Bayangan lantai
@@ -681,61 +695,61 @@ void gambarSegmen3D(float x1, float y1, float z1, float x2, float y2, float z2, 
   popMatrix();
 }
 
-// Tombol ui navgation and share
+// Tombol ui navigation and share
 void gambarTombolKembali(String label) {
   rectMode(CENTER);
   noStroke();
   fill(200, 55, 55, 230);
-  rect(88, 34, 136, 38, 10);
+  rect(96, 38, 144, 42, 10);
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(14);
-  text(label, 88, 33);
+  textSize(15);
+  text(label, 96, 37);
 }
 
 void gambarTombolShare() {
   rectMode(CENTER);
   noStroke();
-  boolean hover = abs(mouseX - (width - 98)) < 78 && abs(mouseY - 34) < 19;
+  boolean hover = abs(mouseX - (width - 106)) < 82 && abs(mouseY - 38) < 21;
   fill(sedangMengirim ? color(120) : (hover ? color(25, 155, 255) : color(15, 125, 225)));
-  rect(width - 98, 34, 156, 38, 10);
+  rect(width - 106, 38, 164, 42, 10);
   fill(255);
   textAlign(CENTER, CENTER);
-  textSize(13);
-  text(sedangMengirim ? "MENGIRIM..." : "SHARE THREADS", width - 98, 33);
+  textSize(14);
+  text(sedangMengirim ? "MENGIRIM..." : "SHARE MASTODON", width - 106, 37);
 }
 
 void gambarStatusUpload(color teksColor) {
   if (statusUpload.length() > 0) {
     fill(teksColor);
     textAlign(RIGHT, CENTER);
-    textSize(12);
-    text(statusUpload, width - 20, 66);
+    textSize(13);
+    text(statusUpload, width - 24, 72);
   }
 }
 
 void mousePressed() {
   if (screenState == 0) {
-    if (abs(mouseX - width / 2) < 120 && abs(mouseY - (height / 2 + 85)) < 34) {
+    if (abs(mouseX - width / 2) < 140 && abs(mouseY - (height / 2 + 105)) < 38) {
       screenState = 1;
     }
   } else if (screenState == 1) {
-    if (abs(mouseX - 88) < 68 && abs(mouseY - 34) < 19) {
+    if (abs(mouseX - 96) < 72 && abs(mouseY - 38) < 21) {
       screenState = 0;
     }
-    if (abs(mouseX - (width / 2 - 175)) < 140 && abs(mouseY - (height / 2 + 25)) < 125) {
+    if (abs(mouseX - (width / 2 - 220)) < 170 && abs(mouseY - (height / 2 + 35)) < 155) {
       screenState = 2;
     }
-    if (abs(mouseX - (width / 2 + 175)) < 140 && abs(mouseY - (height / 2 + 25)) < 125) {
+    if (abs(mouseX - (width / 2 + 220)) < 170 && abs(mouseY - (height / 2 + 35)) < 155) {
       screenState = 3;
     }
   } else if (screenState == 2 || screenState == 3) {
     // Tombol kembali ke Pilih Mode
-    if (abs(mouseX - 88) < 68 && abs(mouseY - 34) < 19) {
+    if (abs(mouseX - 96) < 72 && abs(mouseY - 38) < 21) {
       screenState = 1;
     }
-    // Tombol SHARE THREADS di pojok kanan atas
-    if (abs(mouseX - (width - 98)) < 78 && abs(mouseY - 34) < 19) {
+    // Tombol SHARE MASTODON di pojok kanan atas
+    if (abs(mouseX - (width - 106)) < 82 && abs(mouseY - 38) < 21) {
       bagikanKeThreads(lockedExpression);
     }
   }
